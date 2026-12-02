@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>AI Watchlist — Live News Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0E141B;--panel:#151D27;--panel2:#1B2532;--line:#26313F;--tx:#E8EDF2;--mut:#8CA0B3;
+--hi:#34D0B6;--mid:#E8A33D;--lo:#DE584F;--lnk:#5CA8EF}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:14.5px/1.5 "IBM Plex Sans",sans-serif}
+header{padding:20px 26px 12px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px;align-items:baseline}
+h1{font-size:20px;font-weight:700;letter-spacing:-.01em}h1 .amp{color:var(--hi)}
+.meta{color:var(--mut);font-size:12.5px}.meta b{color:var(--tx);font-weight:600}
+.controls{margin-left:auto;display:flex;gap:10px;align-items:center}
+a.home{color:var(--lnk);font-size:12.5px;text-decoration:none}a.home:hover{text-decoration:underline}
+input[type=search]{background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--tx);padding:8px 12px;font:inherit;width:200px}
+input:focus{outline:2px solid var(--hi);outline-offset:1px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:18px 26px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:120px}
+.colh{padding:12px 15px;font-weight:700;font-size:13px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line)}
+.colh .n{margin-left:auto;color:var(--mut);font-weight:500}
+.col.up .colh{color:var(--hi)}.col.down .colh{color:var(--lo)}.col.neu .colh{color:var(--mid)}
+.dot{width:9px;height:9px;border-radius:50%}.up .dot{background:var(--hi)}.down .dot{background:var(--lo)}.neu .dot{background:var(--mid)}
+.item{padding:11px 15px;border-bottom:1px solid var(--line);display:block;text-decoration:none;color:inherit}
+.item:hover{background:var(--panel2)}.item:last-child{border-bottom:none}
+.tk{display:inline-block;font-weight:600;font-size:11px;font-family:"IBM Plex Mono",monospace;padding:2px 7px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);margin-right:8px}
+.up .tk{color:var(--hi)}.down .tk{color:var(--lo)}.hl{font-size:13px}
+.sub{color:var(--mut);font-size:11px;margin-top:4px}
+.empty{padding:18px 15px;color:var(--mut);font-size:12px}
+.legend{color:var(--mut);font-size:11.5px;padding:0 26px 30px}
+</style></head><body>
+<header>
+  <h1>AI Watchlist <span class="amp">News Radar</span></h1>
+  <div class="meta" id="status">Loading…</div>
+  <div class="controls">
+    <input type="search" id="q" placeholder="Filter ticker / text…"/>
+    <a class="home" href="./index.html">↩ Screener</a>
+  </div>
+</header>
+<div class="cols">
+  <div class="col up"><div class="colh"><span class="dot"></span>Likely UP<span class="n" id="cu">0</span></div><div id="lu"></div></div>
+  <div class="col down"><div class="colh"><span class="dot"></span>Likely DOWN<span class="n" id="cd">0</span></div><div id="ld"></div></div>
+  <div class="col neu"><div class="colh"><span class="dot"></span>Undecided<span class="n" id="cn">0</span></div><div id="ln"></div></div>
+</div>
+<div class="legend">Refreshed every 2 hours by GitHub Actions. Headlines from Google News (last 2 days), max 3 per ticker, auto-classified by keyword — a heuristic, not investment advice. Tap any item to read the source.</div>
+<script>
+var P={items:[],generated:"—",fails:[]};
+function ago(ms){var s=(Date.now()-ms)/1000;if(s<3600)return Math.max(1,Math.round(s/60))+"m ago";if(s<86400)return Math.round(s/3600)+"h ago";return Math.round(s/86400)+"d ago";}
+function render(){
+ var q=document.getElementById("q").value.trim().toLowerCase();
+ var b={up:[],down:[],neu:[]};
+ (P.items||[]).filter(function(x){return !q||x.tk.toLowerCase().indexOf(q)>-1||x.title.toLowerCase().indexOf(q)>-1;})
+   .sort(function(a,c){return c.ts-a.ts;}).forEach(function(x){b[x.cls].push(x);});
+ var m={up:"lu",down:"ld",neu:"ln"},c={up:"cu",down:"cd",neu:"cn"};
+ ["up","down","neu"].forEach(function(k){
+   var el=document.getElementById(m[k]);document.getElementById(c[k]).textContent=b[k].length;
+   el.innerHTML=b[k].length?b[k].map(function(x){return '<a class="item" href="'+x.link+'" target="_blank" rel="noopener"><span class="tk">'+x.tk+'</span><span class="hl">'+x.title.replace(/</g,"&lt;")+'</span><div class="sub">'+(x.src?x.src+" · ":"")+ago(x.ts)+'</div></a>';}).join(""):'<div class="empty">No headlines.</div>';
+ });
+}
+function load(){
+ fetch("./news_data.json?t="+Date.now()).then(function(r){return r.json();}).then(function(d){
+   P=d;document.getElementById("status").innerHTML="Updated <b>"+d.generated+"</b> · "+(d.count||0)+" headlines"+(d.fails&&d.fails.length?" · "+d.fails.length+" no data":"");render();
+ }).catch(function(){document.getElementById("status").textContent="Could not load news_data.json";});
+}
+document.getElementById("q").oninput=render;load();
+setInterval(load,15*60*1000);           // re-check the JSON every 15 min while open
+setTimeout(function(){location.reload();},2*60*60*1000);
+</script></body></html>
