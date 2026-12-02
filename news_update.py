@@ -108,17 +108,42 @@ def fetch(pair):
         return (tk,None)
     return (tk,out)
 
+RETAIN_MS = 24*3600*1000   # keep each item until its pubDate is >24h old
+PER_TICKER_CAP = 4         # across the retained window
+
 def main():
-    data=[]; fails=[]
+    fresh=[]; fails=[]
     with ThreadPoolExecutor(max_workers=12) as ex:
         for tk,res in ex.map(fetch,TICKERS):
             if res is None: fails.append(tk)
-            else: data.extend(res)
+            else: fresh.extend(res)
+    now=datetime.datetime.now(datetime.timezone.utc).timestamp()*1000
+    # carry forward the previous run's items so nothing is lost before it is 24h old
+    prev=[]
+    try:
+        with open("news_data.json") as f: prev=json.load(f).get("items",[])
+    except Exception: pass
+    def key(x): return (x["tk"], x["title"].lower().split(" - ")[0][:50])
+    merged={}
+    for x in prev+fresh:            # prev first; keep earliest pubDate on dupes
+        k=key(x)
+        if k in merged:
+            if x.get("ts",0) and x["ts"]<merged[k]["ts"]: merged[k]["ts"]=x["ts"]
+        else:
+            merged[k]=dict(x)
+    items=[x for x in merged.values() if now-x.get("ts",0) <= RETAIN_MS]
+    items.sort(key=lambda x:-x.get("ts",0))
+    cap={}; kept=[]
+    for x in items:
+        c=cap.get(x["tk"],0)
+        if c>=PER_TICKER_CAP: continue
+        cap[x["tk"]]=c+1; kept.append(x)
+    items=kept
     gen = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=4)))
     payload = {"generated": gen.strftime("%a %d %b %Y, %H:%M")+" GST",
                "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-               "fails": fails, "count": len(data), "items": data}
+               "fails": fails, "count": len(items), "items": items}
     with open("news_data.json","w") as f: json.dump(payload,f,separators=(",",":"))
-    print(f"OK {len(data)} headlines, {len(fails)} fails: {','.join(fails)}")
+    print(f"OK {len(fresh)} fresh, {len(items)} retained (<=24h), {len(fails)} fails")
 
 if __name__=="__main__": main()
