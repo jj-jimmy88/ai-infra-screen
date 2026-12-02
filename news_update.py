@@ -48,7 +48,7 @@ def classify(t):
     return "up" if up>dn else ("down" if dn>up else "neu")
 
 # Discrete, forward-moving events only (deal wins, M&A, leadership, launches, regulatory, guidance).
-CATALYST = ["wins","awarded","win contract","wins order","contract","deal","partnership","partner with","partners with","teams up","joint venture","selected to","chosen to","to supply","supply agreement","secures","secured","signs","signed agreement","acquire","acquires","acquisition","merger","merges","buyout","takeover","stake in","unveils","unveil","launches","launched","introduces","debuts","rolls out","to build","breaks ground","new plant","new facility","expands capacity","expansion","approval","approved","fda","certified","clearance","greenlight","raises guidance","cuts guidance","lowers guidance","to report earnings","earnings beat","earnings miss","beats estimates","misses estimates","appoints","appointed","to step down","steps down","resigns","to return","returns as","named ceo","new ceo","names ceo","recall","lawsuit","sues","settlement","investigation","probe","sec charges","antitrust","sanction","tariff","delisting","bankruptcy","chapter 11","raises dividend","special dividend","buyback","stock split","ipo","spinoff","spin-off","stock offering","upgraded to","downgraded to","mou","memorandum","to invest","funding round","raises $","billion deal","million deal","wins deal","secures contract"]
+CATALYST = ["wins","awarded","win contract","wins order","contract","deal","partnership","partner with","partners with","teams up","joint venture","selected to","chosen to","to supply","supply agreement","secures","secured","signs","signed agreement","acquire","acquires","acquisition","merger","merges","buyout","takeover","stake in","unveils","unveil","launches","launched","introduces","debuts","rolls out","to build","breaks ground","new plant","new facility","expands capacity","expansion","approval","approved","fda","certified","clearance","greenlight","raises guidance","cuts guidance","lowers guidance","to report earnings","earnings beat","earnings miss","beats estimates","misses estimates","appoints","appointed","to step down","steps down","resigns","to return","returns as","named ceo","new ceo","names ceo","recall","lawsuit","sues","settlement","investigation","probe","sec charges","antitrust","sanction","tariff","delisting","bankruptcy","chapter 11","raises dividend","special dividend","buyback","stock split","ipo","spinoff","spin-off","stock offering","upgraded to","downgraded to","mou","memorandum","to invest","invests","funding round","raises $","billion deal","million deal","wins deal","secures contract"]
 # Recap / opinion / listicle / SEO-mill noise — dropped even if a catalyst word is present.
 DENY = ["why ","here's why","heres why","what to know","what you need","reasons to","reasons why","3 reasons","5 reasons","7 reasons","should you buy","is it a buy","is a buy","buy or sell","worth buying","stock to watch","stocks to watch","to watch in","to watch this","best stocks","top stocks","best 3","top 3","etfs to buy","stocks to buy","to buy for","to buy in","to buy right now","to buy now"," movers","gainers","losers","trending","price prediction","price target","stock forecast","prediction for","forecast for 20","motley fool","zacks","kalkine","insider monkey","seeking alpha","simply wall","better buy","good buy"," vs ","explained","what's driving","whats driving","what's moving","here's what","heres what","everything you","this is why","maintain its","appeal among","dividend payers","saying about this","investment firms","is this stock","millionaire","could make you","heating up","utility stocks","nuclear stocks","chip stocks","ai stocks","tech stocks","quantum stocks","uranium stocks","defense stocks","space stocks","stocks tied","stocks to own","hidden gem","cyber week","cyber monday","black friday","% off","coupon","discount","deal:","prime day","were traded","contracts traded","options spot","puts and calls","toy drive","for mac","gift guide","holiday deal",
 "pomerantz","rosen law","bragar","glancy","levi &","kahn swick","howard g","law offices","investor alert","shareholder alert","class action","securities fraud","deadline to","investors:","on behalf of","reminds investors","investigation on behalf","can the","could close","spot-on","account experience"]
@@ -87,9 +87,8 @@ def fetch(pair):
         root = ET.fromstring(xml)
         need=needles(name)
         now=datetime.datetime.now(datetime.timezone.utc).timestamp()*1000
-        seen=set()
-        for it in root.findall(".//item")[:20]:
-            if len(out)>=2: break
+        cands=[]
+        for it in root.findall(".//item")[:30]:
             title=(it.findtext("title") or "").strip()
             if not title or not is_catalyst(title): continue
             if not relevant(title,tk,need): continue
@@ -98,12 +97,16 @@ def fetch(pair):
             pub=it.findtext("pubDate") or ""; ts=0
             try: ts=int(datetime.datetime.strptime(pub[:25].strip(),"%a, %d %b %Y %H:%M:%S").timestamp()*1000)
             except: ts=int(now)
-            if now-ts > 4*86400000: continue   # drop stale (>4 days by pubDate)
-            key=title.lower().split(" - ")[0][:45]
-            if key in seen: continue
-            seen.add(key)
+            if now-ts > 36*3600*1000: continue   # only recent (<=36h) candidates
             link=(it.findtext("link") or "#").strip()
-            out.append({"tk":tk,"title":title,"link":link,"src":src,"ts":ts,"cls":classify(title)})
+            cands.append({"tk":tk,"title":title,"link":link,"src":src,"ts":ts,"cls":classify(title)})
+        cands.sort(key=lambda d:-d["ts"])          # newest first, so freshest catalysts win
+        seen=set()
+        for x in cands:
+            if len(out)>=2: break
+            key=x["title"].lower().split(" - ")[0][:45]
+            if key in seen: continue
+            seen.add(key); out.append(x)
     except Exception:
         return (tk,None)
     return (tk,out)
