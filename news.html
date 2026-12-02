@@ -30,6 +30,8 @@ input:focus{outline:2px solid var(--hi);outline-offset:1px}
 .up .tk{color:var(--hi)}.down .tk{color:var(--lo)}.neu .tk{color:var(--mid)}
 .body{min-width:0}.hl{font-size:13px;display:block}
 .sub{color:var(--mut);font-size:11px;margin-top:3px;display:block}
+.px{display:block;font-size:11.5px;margin-top:4px;color:var(--mut);font-family:"IBM Plex Mono",monospace}
+.pxup{color:var(--hi);font-weight:600}.pxdn{color:var(--lo);font-weight:600}
 .empty{padding:18px 15px;color:var(--mut);font-size:12px}
 .legend{color:var(--mut);font-size:11.5px;padding:0 26px 30px}
 </style></head><body>
@@ -60,13 +62,14 @@ function render(){
    var el=document.getElementById(m[k]);document.getElementById(c[k]).textContent=b[k].length;
    if(!b[k].length){el.innerHTML='<div class="empty">No headlines.</div>';return;}
    el.innerHTML=b[k].sort(function(a,z){return z.ts-a.ts;}).map(function(x,i){
-     return '<a class="item" href="'+x.link+'" target="_blank" rel="noopener"><span class="num">'+(i+1)+'</span><span class="tk">'+x.tk+'</span><span class="body"><span class="hl">'+x.title.replace(/</g,"&lt;")+'</span><span class="sub">'+(x.src?x.src+" · ":"")+ago(x.ts)+'</span></span></a>';
+     var px=(x.base!=null&&x.now!=null)?'<span class="px">$'+x.base+' → $'+x.now+' <b class="'+(x.pct>=0?"pxup":"pxdn")+'">'+(x.pct>=0?"+":"")+x.pct+'%</b></span>':'';
+     return '<a class="item" href="'+x.link+'" target="_blank" rel="noopener"><span class="num">'+(i+1)+'</span><span class="tk">'+x.tk+'</span><span class="body"><span class="hl">'+x.title.replace(/</g,"&lt;")+'</span><span class="sub">'+(x.src?x.src+" · ":"")+ago(x.ts)+'</span>'+px+'</span></a>';
    }).join("");
  });
 }
 function load(){
  fetch("./news_data.json?t="+Date.now()).then(function(r){return r.json();}).then(function(d){
-   P=d;document.getElementById("status").innerHTML="Updated <b>"+d.generated+"</b> · "+(d.count||0)+" headlines"+(d.fails&&d.fails.length?" · "+d.fails.length+" no data":"");render();
+   P=d;document.getElementById("status").innerHTML="Updated <b>"+d.generated+"</b>"+(d.session?" · "+d.session:"")+" · "+(d.count||0)+" items · prices as of refresh";render();
  }).catch(function(){document.getElementById("status").textContent="Could not load news_data.json";});
 }
 document.getElementById("q").oninput=render;load();

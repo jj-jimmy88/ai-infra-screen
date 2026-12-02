@@ -114,6 +114,53 @@ def fetch(pair):
 RETAIN_MS = 24*3600*1000   # keep each item until its pubDate is >24h old
 PER_TICKER_CAP = 4         # across the retained window
 
+# yfinance symbol overrides for non-US-listed names (default symbol = ticker)
+SYMMAP = {"000660":"000660.KS", "ENR":"ENR.DE", "NSU":"NSU.V"}
+
+def session_label():
+    n=datetime.datetime.now(datetime.timezone.utc); mins=n.hour*60+n.minute
+    if n.weekday()>=5: return "closed (weekend)"
+    if 14*60+30 <= mins < 21*60: return "live (US market open)"
+    if 9*60 <= mins < 14*60+30: return "pre-market"
+    if mins >= 21*60 or mins < 60: return "after-hours"
+    return "closed"
+
+def enrich_prices(items):
+    try:
+        import yfinance as yf
+    except Exception:
+        return
+    syms=sorted({SYMMAP.get(x["tk"],x["tk"]) for x in items})
+    if not syms: return
+    try:
+        daily=yf.download(syms, period="7d", interval="1d", group_by="ticker",
+                          threads=True, progress=False, auto_adjust=False)
+        intr=yf.download(syms, period="1d", interval="1m", prepost=True, group_by="ticker",
+                         threads=True, progress=False, auto_adjust=False)
+    except Exception:
+        return
+    def ser(df,sym,field):
+        try:    return df[sym][field].dropna()
+        except Exception:
+            try: return df[field].dropna()
+            except Exception: return None
+    closes={}; nows={}
+    for s in syms:
+        cs=ser(daily,s,"Close")
+        if cs is not None and len(cs):
+            closes[s]=[(idx, float(v)) for idx,v in cs.items()]
+        ci=ser(intr,s,"Close")
+        if ci is not None and len(ci): nows[s]=float(ci.iloc[-1])
+    for x in items:
+        s=SYMMAP.get(x["tk"],x["tk"]); cl=closes.get(s); nw=nows.get(s)
+        base=None
+        if cl:
+            nts=x["ts"]/1000
+            cand=[v for d,v in cl if datetime.datetime(d.year,d.month,d.day,21,0,tzinfo=datetime.timezone.utc).timestamp() <= nts]
+            base = cand[-1] if cand else cl[0][1]
+        if base and nw:
+            x["base"]=round(base,2); x["now"]=round(nw,2); x["pct"]=round((nw-base)/base*100,2)
+
 def main():
     fresh=[]; fails=[]
     with ThreadPoolExecutor(max_workers=12) as ex:
@@ -142,11 +189,14 @@ def main():
         if c>=PER_TICKER_CAP: continue
         cap[x["tk"]]=c+1; kept.append(x)
     items=kept
+    enrich_prices(items)
     gen = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=4)))
     payload = {"generated": gen.strftime("%a %d %b %Y, %H:%M")+" GST",
                "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+               "session": session_label(),
                "fails": fails, "count": len(items), "items": items}
     with open("news_data.json","w") as f: json.dump(payload,f,separators=(",",":"))
-    print(f"OK {len(fresh)} fresh, {len(items)} retained (<=24h), {len(fails)} fails")
+    priced=sum(1 for x in items if "pct" in x)
+    print(f"OK {len(fresh)} fresh, {len(items)} retained, {priced} priced, {len(fails)} fails")
 
 if __name__=="__main__": main()
