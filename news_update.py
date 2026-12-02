@@ -50,12 +50,31 @@ def classify(t):
 # Discrete, forward-moving events only (deal wins, M&A, leadership, launches, regulatory, guidance).
 CATALYST = ["wins","awarded","win contract","wins order","contract","deal","partnership","partner with","partners with","teams up","joint venture","selected to","chosen to","to supply","supply agreement","secures","secured","signs","signed agreement","acquire","acquires","acquisition","merger","merges","buyout","takeover","stake in","unveils","unveil","launches","launched","introduces","debuts","rolls out","to build","breaks ground","new plant","new facility","expands capacity","expansion","approval","approved","fda","certified","clearance","greenlight","raises guidance","cuts guidance","lowers guidance","to report earnings","earnings beat","earnings miss","beats estimates","misses estimates","appoints","appointed","to step down","steps down","resigns","to return","returns as","named ceo","new ceo","names ceo","recall","lawsuit","sues","settlement","investigation","probe","sec charges","antitrust","sanction","tariff","delisting","bankruptcy","chapter 11","raises dividend","special dividend","buyback","stock split","ipo","spinoff","spin-off","stock offering","upgraded to","downgraded to","mou","memorandum","to invest","funding round","raises $","billion deal","million deal","wins deal","secures contract"]
 # Recap / opinion / listicle / SEO-mill noise — dropped even if a catalyst word is present.
-DENY = ["why ","here's why","heres why","what to know","what you need","reasons to","reasons why","3 reasons","5 reasons","7 reasons","should you buy","is it a buy","is a buy","buy or sell","worth buying","stock to watch","stocks to watch","to watch in","to watch this","best stocks","top stocks","best 3","top 3","etfs to buy","stocks to buy","to buy for","to buy in","to buy right now","to buy now"," movers","gainers","losers","trending","price prediction","price target","stock forecast","prediction for","forecast for 20","motley fool","zacks","kalkine","insider monkey","seeking alpha","simply wall","better buy","good buy"," vs ","explained","what's driving","whats driving","what's moving","here's what","heres what","everything you","this is why","maintain its","appeal among","dividend payers","saying about this","investment firms","is this stock","millionaire","could make you","heating up","utility stocks","nuclear stocks","chip stocks","ai stocks","tech stocks","quantum stocks","uranium stocks","defense stocks","space stocks","stocks tied","stocks to own","hidden gem","cyber week","cyber monday","black friday","% off","coupon","discount","deal:","prime day","were traded","contracts traded","options spot","puts and calls","toy drive","for mac","gift guide","holiday deal"]
+DENY = ["why ","here's why","heres why","what to know","what you need","reasons to","reasons why","3 reasons","5 reasons","7 reasons","should you buy","is it a buy","is a buy","buy or sell","worth buying","stock to watch","stocks to watch","to watch in","to watch this","best stocks","top stocks","best 3","top 3","etfs to buy","stocks to buy","to buy for","to buy in","to buy right now","to buy now"," movers","gainers","losers","trending","price prediction","price target","stock forecast","prediction for","forecast for 20","motley fool","zacks","kalkine","insider monkey","seeking alpha","simply wall","better buy","good buy"," vs ","explained","what's driving","whats driving","what's moving","here's what","heres what","everything you","this is why","maintain its","appeal among","dividend payers","saying about this","investment firms","is this stock","millionaire","could make you","heating up","utility stocks","nuclear stocks","chip stocks","ai stocks","tech stocks","quantum stocks","uranium stocks","defense stocks","space stocks","stocks tied","stocks to own","hidden gem","cyber week","cyber monday","black friday","% off","coupon","discount","deal:","prime day","were traded","contracts traded","options spot","puts and calls","toy drive","for mac","gift guide","holiday deal",
+"pomerantz","rosen law","bragar","glancy","levi &","kahn swick","howard g","law offices","investor alert","shareholder alert","class action","securities fraud","deadline to","investors:","on behalf of","reminds investors","investigation on behalf","can the","could close","spot-on","account experience"]
 
 def is_catalyst(title):
     s=title.lower()
     if any(hit(n,s) for n in DENY): return False
     return any(hit(k,s) for k in CATALYST)
+
+# Relevance: a headline must actually name the company (distinctive word) or the ticker.
+GENERIC={"inc","corp","corporation","company","co","group","holdings","holding","ltd","plc",
+ "sa","ag","systems","technology","technologies","the","global","etf","stock","energy","power",
+ "materials","advanced","international","industries","motors","mines","mining","nuclear","defense",
+ "semiconductor","semiconductors","electric","american","united","digital","labs","metals"}
+def needles(name):
+    ws=[w for w in re.sub(r'[^a-z0-9 ]',' ',name.lower()).split()]
+    return set(w for w in ws if len(w)>=4 and w not in GENERIC)
+def relevant(title,tk,need):
+    tl=title.lower()
+    if need and any(hit(n,tl) for n in need): return True
+    return re.search(r'(?<![A-Za-z0-9])'+re.escape(tk)+r'(?![A-Za-z0-9])', title) is not None
+
+# Low-quality / SEO / PR-mill sources dropped outright.
+SRC_DENY=["kalkine","pluang","quiver","insider monkey","simply wall","opening bell","ad-hoc",
+ "omterra","stocktwits","motley fool","zacks","gurufocus","marketbeat","etf daily","defense world",
+ "tipranks","barchart","investing.com","24/7 wall","the globe and mail","aol.com"]
 
 def fetch(pair):
     tk,name = pair
@@ -66,19 +85,24 @@ def fetch(pair):
         req = urllib.request.Request(url, headers={"User-Agent":"Mozilla/5.0 (news-radar)"})
         xml = urllib.request.urlopen(req, timeout=25).read()
         root = ET.fromstring(xml)
+        need=needles(name)
+        now=datetime.datetime.now(datetime.timezone.utc).timestamp()*1000
         seen=set()
-        for it in root.findall(".//item")[:15]:
+        for it in root.findall(".//item")[:20]:
             if len(out)>=2: break
             title=(it.findtext("title") or "").strip()
             if not title or not is_catalyst(title): continue
+            if not relevant(title,tk,need): continue
+            se=it.find("{*}source"); src=(se.text if se is not None else "") or ""
+            if any(x in src.lower() for x in SRC_DENY): continue
+            pub=it.findtext("pubDate") or ""; ts=0
+            try: ts=int(datetime.datetime.strptime(pub[:25].strip(),"%a, %d %b %Y %H:%M:%S").timestamp()*1000)
+            except: ts=int(now)
+            if now-ts > 4*86400000: continue   # drop stale (>4 days by pubDate)
             key=title.lower().split(" - ")[0][:45]
             if key in seen: continue
             seen.add(key)
             link=(it.findtext("link") or "#").strip()
-            se=it.find("{*}source"); src=(se.text if se is not None else "") or ""
-            pub=it.findtext("pubDate") or ""; ts=0
-            try: ts=int(datetime.datetime.strptime(pub[:25].strip(),"%a, %d %b %Y %H:%M:%S").timestamp()*1000)
-            except: ts=int(datetime.datetime.utcnow().timestamp()*1000)
             out.append({"tk":tk,"title":title,"link":link,"src":src,"ts":ts,"cls":classify(title)})
     except Exception:
         return (tk,None)
