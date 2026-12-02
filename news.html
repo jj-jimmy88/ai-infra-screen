@@ -44,7 +44,7 @@ input:focus{outline:2px solid var(--hi);outline-offset:1px}
   <div class="col down"><div class="colh"><span class="dot"></span>Likely DOWN<span class="n" id="cd">0</span></div><div id="ld"></div></div>
   <div class="col neu"><div class="colh"><span class="dot"></span>Undecided<span class="n" id="cn">0</span></div><div id="ln"></div></div>
 </div>
-<div class="legend">Refreshed every 2 hours by GitHub Actions. Headlines from Google News (last 2 days), max 3 per ticker, auto-classified by keyword — a heuristic, not investment advice. Tap any item to read the source.</div>
+<div class="legend">Refreshed every 2 hours by GitHub Actions. Catalyst-only filter: discrete market-moving events (deal/contract wins, M&A, leadership changes, launches, regulatory, guidance) — "why it moved" recaps, opinion and listicles are stripped out. Last 2 days, max 2 per ticker. Auto-classified by keyword, a heuristic, not investment advice. Tap any item for the source.</div>
 <script>
 var P={items:[],generated:"—",fails:[]};
 function ago(ms){var s=(Date.now()-ms)/1000;if(s<3600)return Math.max(1,Math.round(s/60))+"m ago";if(s<86400)return Math.round(s/3600)+"h ago";return Math.round(s/86400)+"d ago";}
