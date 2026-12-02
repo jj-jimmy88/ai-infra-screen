@@ -2,8 +2,12 @@
 """AI Watchlist news radar — refresh news_data.json from Google News RSS.
 No third-party deps (stdlib only). Run: python news_update.py
 Fetches last-2-day headlines per ticker, keyword-classifies up/down/undecided."""
-import json, datetime, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+import json, datetime, re, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+
+def hit(kw, s):
+    # match kw only on alphabetic word boundaries so 'miss' != 'Mississippi'
+    return re.search(r'(?<![a-z])'+re.escape(kw.strip())+r'(?![a-z])', s) is not None
 
 TICKERS = [
  ["QQQ","Invesco QQQ ETF"],["DTE","DTE Energy"],["AEP","American Electric Power"],["FE","FirstEnergy"],
@@ -40,7 +44,7 @@ UP = ["beat","beats","tops","surge","soar","soars","jump","jumps","rally","ralli
 DOWN = ["miss","misses","falls","fall","plunge","plunges","drop","drops","slump","downgrade","downgraded","cuts","cut","lawsuit","probe","investigation","recall","warning","warns","weak","disappoint","disappoints","layoff","layoffs","bankruptcy","delay","delays","halt","halts","fraud","short seller","short-seller","bearish","sell rating","slides","slide","tumble","tumbles","sinks","sink","lower","decline","declines","loss","losses","sues","dilution","offering","downbeat","slashes","slash","plummet","plummets"]
 
 def classify(t):
-    s=t.lower(); up=sum(k in s for k in UP); dn=sum(k in s for k in DOWN)
+    s=t.lower(); up=sum(hit(k,s) for k in UP); dn=sum(hit(k,s) for k in DOWN)
     return "up" if up>dn else ("down" if dn>up else "neu")
 
 # Discrete, forward-moving events only (deal wins, M&A, leadership, launches, regulatory, guidance).
@@ -50,8 +54,8 @@ DENY = ["why ","here's why","heres why","what to know","what you need","reasons 
 
 def is_catalyst(title):
     s=title.lower()
-    if any(n in s for n in DENY): return False
-    return any(k in s for k in CATALYST)
+    if any(hit(n,s) for n in DENY): return False
+    return any(hit(k,s) for k in CATALYST)
 
 def fetch(pair):
     tk,name = pair
