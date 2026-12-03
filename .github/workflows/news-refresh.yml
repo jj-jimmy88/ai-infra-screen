@@ -1,7 +1,7 @@
 name: News radar refresh
 on:
   schedule:
-    - cron: '0 */2 * * *'    # every 2h on the UTC even hour = even GST hours (…16:00/18:00/20:00 GST)
+    - cron: '23 1-23/2 * * *'  # every 2h at :23 (odd UTC hours) — off the top-of-hour slot GitHub drops under load
   workflow_dispatch: {}       # manual "Run workflow" button
 permissions:
   contents: write
